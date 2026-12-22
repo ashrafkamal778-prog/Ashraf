@@ -1,0 +1,6 @@
+{
+  "name": "Miroo",
+  "description": "تطبيق اجتماعات ومكالمات مجاني دون حد زمني مع سبورة تفاعلية مترجمة فورياً، وترجمة صوتية حية، وتحويل الكلام إلى نص، وألعاب جماعية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

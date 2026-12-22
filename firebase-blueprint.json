@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Miroo user preferences and language settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name shown in meetings." },
+        "preferredLanguage": { "type": "string", "description": "BCP-47 preferred spoken/translation language code (e.g., ar, en-US)." },
+        "appLocale": { "type": "string", "description": "UI language code (ar or en)." },
+        "photoUrl": { "type": "string", "description": "Optional Google profile avatar URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "appLocale", "createdAt", "updatedAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Unlimited free video or audio meeting room with shared whiteboard and live games.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "description": "UID of the meeting host." },
+        "hostName": { "type": "string", "description": "Display name of the host." },
+        "title": { "type": "string", "description": "Meeting title." },
+        "meetingCode": { "type": "string", "description": "Shareable short meeting code." },
+        "meetingType": { "type": "string", "enum": ["VIDEO", "AUDIO"], "description": "VIDEO or AUDIO meeting mode." },
+        "status": { "type": "string", "enum": ["ACTIVE", "ENDED"], "description": "Meeting lifecycle status." },
+        "screenShareActive": { "type": "boolean", "description": "Whether screen sharing is currently active." },
+        "screenSharerName": { "type": "string", "description": "Optional name of the participant sharing screen." },
+        "memberUids": { "type": "array", "description": "List of participant UIDs allowed to access the meeting room (max 50)." },
+        "whiteboardClearVersion": { "type": "integer", "description": "Monotonic counter incremented when the whiteboard is cleared." },
+        "activeGameId": { "type": "string", "description": "Optional ID of the active multiplayer game session." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["hostId", "hostName", "title", "meetingCode", "meetingType", "status", "screenShareActive", "memberUids", "whiteboardClearVersion", "createdAt", "updatedAt"]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "Participant state inside a meeting room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Participant UID." },
+        "displayName": { "type": "string", "description": "Display name in the meeting." },
+        "languageCode": { "type": "string", "description": "Participant spoken/listening language code." },
+        "cameraEnabled": { "type": "boolean", "description": "Whether camera is on." },
+        "micEnabled": { "type": "boolean", "description": "Whether microphone is on." },
+        "handRaised": { "type": "boolean", "description": "Whether participant raised their hand." },
+        "speaking": { "type": "boolean", "description": "Whether participant is currently speaking." },
+        "score": { "type": "integer", "description": "Interactive game score inside this meeting." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "languageCode", "cameraEnabled", "micEnabled", "handRaised", "speaking", "score", "joinedAt", "updatedAt"]
+    },
+    "MeetingMessage": {
+      "title": "MeetingMessage",
+      "description": "Chat message or live speech-to-text transcript inside a meeting.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "description": "Author UID." },
+        "senderName": { "type": "string", "description": "Author display name." },
+        "originalText": { "type": "string", "description": "Original message or spoken transcript." },
+        "sourceLanguage": { "type": "string", "description": "Source language BCP-47 code." },
+        "translatedText": { "type": "string", "description": "Optional pre-translated text." },
+        "targetLanguage": { "type": "string", "description": "Optional target language code." },
+        "sourceType": { "type": "string", "enum": ["CHAT", "VOICE", "WHITEBOARD"], "description": "Origin of the message." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["senderId", "senderName", "originalText", "sourceLanguage", "sourceType", "createdAt"]
+    },
+    "WhiteboardStroke": {
+      "title": "WhiteboardStroke",
+      "description": "Normalized drawing stroke synced across all participants on the whiteboard.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Author UID." },
+        "colorHex": { "type": "integer", "description": "ARGB color encoded as integer." },
+        "strokeWidth": { "type": "number", "description": "Brush thickness." },
+        "clearVersion": { "type": "integer", "description": "Matches meeting whiteboardClearVersion." },
+        "eraser": { "type": "boolean", "description": "True if this stroke erases." },
+        "pointsFlat": { "type": "array", "description": "Flattened normalized [x0, y0, x1, y1, ...] coordinates in 0..1 range." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["authorId", "colorHex", "strokeWidth", "clearVersion", "eraser", "pointsFlat", "createdAt"]
+    },
+    "BoardNote": {
+      "title": "BoardNote",
+      "description": "Text or voice-transcribed note placed on the interactive whiteboard.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Author UID." },
+        "authorName": { "type": "string", "description": "Author display name." },
+        "originalText": { "type": "string", "description": "Original note content." },
+        "sourceLanguage": { "type": "string", "description": "Source language code." },
+        "posX": { "type": "number", "description": "Normalized X position (0..1)." },
+        "posY": { "type": "number", "description": "Normalized Y position (0..1)." },
+        "colorHex": { "type": "integer", "description": "Note background ARGB color." },
+        "clearVersion": { "type": "integer", "description": "Matches meeting whiteboardClearVersion." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["authorId", "authorName", "originalText", "sourceLanguage", "posX", "posY", "colorHex", "clearVersion", "createdAt", "updatedAt"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Live multiplayer interactive game round inside a meeting.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "description": "UID of the user who launched the game round." },
+        "gameType": { "type": "string", "enum": ["TRIVIA", "RIDDLE", "GUESS_WORD", "CHALLENGE"], "description": "Game mode." },
+        "status": { "type": "string", "enum": ["ACTIVE", "FINISHED"], "description": "Round lifecycle state." },
+        "questionText": { "type": "string", "description": "Question, riddle, or challenge prompt." },
+        "questionLanguage": { "type": "string", "description": "Language of the generated question." },
+        "options": { "type": "array", "description": "Multiple choice answers (max 6)." },
+        "correctIndex": { "type": "integer", "description": "Index of the correct option." },
+        "hintText": { "type": "string", "description": "Optional clue for players." },
+        "roundNumber": { "type": "integer", "description": "Current round number." },
+        "answeredBy": { "type": "array", "description": "UIDs of players who answered this round." },
+        "winnerName": { "type": "string", "description": "Optional name of the winning player." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["hostId", "gameType", "status", "questionText", "questionLanguage", "options", "correctIndex", "roundNumber", "answeredBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user private profile and language preferences."
+    },
+    "/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/Meeting" },
+      "description": "Unlimited free video/audio meeting rooms."
+    },
+    "/meetings/{meetingId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Active participants and live game scores within a meeting."
+    },
+    "/meetings/{meetingId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/MeetingMessage" },
+      "description": "Chat messages and live voice-to-text transcripts in a meeting."
+    },
+    "/meetings/{meetingId}/strokes/{strokeId}": {
+      "schema": { "$ref": "#/entities/WhiteboardStroke" },
+      "description": "Real-time shared whiteboard strokes."
+    },
+    "/meetings/{meetingId}/boardNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/BoardNote" },
+      "description": "Auto-translatable sticky notes on the whiteboard."
+    },
+    "/meetings/{meetingId}/games/{gameId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Interactive multiplayer game rounds in a meeting."
+    }
+  }
+}

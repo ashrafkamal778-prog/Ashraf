@@ -1,0 +1,331 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isMeetingMember(meetingId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/meetings/$(meetingId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/meetings/$(meetingId)).data.memberUids;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 16 &&
+        data.appLocale in ['ar', 'en'] &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMeeting(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.meetingCode is string && data.meetingCode.size() >= 4 && data.meetingCode.size() <= 40 &&
+        data.meetingType in ['VIDEO', 'AUDIO'] &&
+        data.status in ['ACTIVE', 'ENDED'] &&
+        data.screenShareActive is bool &&
+        isOptionalString(data, 'screenSharerName', 80) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        (data.memberUids[0] is string) &&
+        data.whiteboardClearVersion is int && data.whiteboardClearVersion >= 0 &&
+        isOptionalString(data, 'activeGameId', 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidParticipant(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 16 &&
+        data.cameraEnabled is bool &&
+        data.micEnabled is bool &&
+        data.handRaised is bool &&
+        data.speaking is bool &&
+        data.score is int && data.score >= 0 && data.score <= 1000000 &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        isValidTimestamp(data.joinedAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMeetingMessage(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        data.originalText is string && data.originalText.size() >= 1 && data.originalText.size() <= 2000 &&
+        data.sourceLanguage is string && data.sourceLanguage.size() >= 2 && data.sourceLanguage.size() <= 16 &&
+        isOptionalString(data, 'translatedText', 2000) &&
+        isOptionalString(data, 'targetLanguage', 16) &&
+        data.sourceType in ['CHAT', 'VOICE', 'WHITEBOARD'] &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidWhiteboardStroke(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.colorHex is int &&
+        (data.strokeWidth is int || data.strokeWidth is float) && data.strokeWidth >= 1 && data.strokeWidth <= 40 &&
+        data.clearVersion is int && data.clearVersion >= 0 &&
+        data.eraser is bool &&
+        data.pointsFlat is list && data.pointsFlat.size() >= 2 && data.pointsFlat.size() <= 1000 &&
+        (data.pointsFlat[0] is int || data.pointsFlat[0] is float) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBoardNote(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.originalText is string && data.originalText.size() >= 1 && data.originalText.size() <= 500 &&
+        data.sourceLanguage is string && data.sourceLanguage.size() >= 2 && data.sourceLanguage.size() <= 16 &&
+        (data.posX is int || data.posX is float) && data.posX >= 0 && data.posX <= 1 &&
+        (data.posY is int || data.posY is float) && data.posY >= 0 && data.posY <= 1 &&
+        data.colorHex is int &&
+        data.clearVersion is int && data.clearVersion >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGameSession(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+        data.gameType in ['TRIVIA', 'RIDDLE', 'GUESS_WORD', 'CHALLENGE'] &&
+        data.status in ['ACTIVE', 'FINISHED'] &&
+        data.questionText is string && data.questionText.size() >= 1 && data.questionText.size() <= 500 &&
+        data.questionLanguage is string && data.questionLanguage.size() >= 2 && data.questionLanguage.size() <= 16 &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 6 &&
+        (data.options[0] is string) &&
+        data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex < data.options.size() &&
+        isOptionalString(data, 'hintText', 250) &&
+        data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 100 &&
+        data.answeredBy is list && data.answeredBy.size() <= 50 &&
+        (data.answeredBy.size() == 0 || data.answeredBy[0] is string) &&
+        isOptionalString(data, 'winnerName', 80) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- /users/{userId} (strictly private owner-only profile) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'appLocale', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'preferredLanguage', 'appLocale', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'appLocale', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- /meetings/{meetingId} ---
+    match /meetings/{meetingId} {
+      // Exact room ID lookup lets users join by invite link; list is scoped to memberUids
+      allow get: if isSignedIn() && isValidId(meetingId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidId(meetingId) &&
+        incoming().hostId == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().status == 'ACTIVE' &&
+        incoming().keys().hasAll(['hostId', 'hostName', 'title', 'meetingCode', 'meetingType', 'status', 'screenShareActive', 'memberUids', 'whiteboardClearVersion', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['hostId', 'hostName', 'title', 'meetingCode', 'meetingType', 'status', 'screenShareActive', 'screenSharerName', 'memberUids', 'whiteboardClearVersion', 'activeGameId', 'createdAt', 'updatedAt']) &&
+        isValidMeeting(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(meetingId) &&
+        isValidMeeting(incoming()) &&
+        existing().status == 'ACTIVE' &&
+        incoming().hostId == existing().hostId &&
+        incoming().meetingCode == existing().meetingCode &&
+        incoming().meetingType == existing().meetingType &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Host updates meeting controls or ends meeting
+          (existing().hostId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'screenShareActive', 'screenSharerName', 'memberUids', 'whiteboardClearVersion', 'activeGameId', 'updatedAt'])) ||
+          // Action 2: Existing member updates shared room state (screen share, whiteboard clear, active game)
+          (request.auth.uid in existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['screenShareActive', 'screenSharerName', 'whiteboardClearVersion', 'activeGameId', 'updatedAt'])) ||
+          // Action 3: Signed-in user joins meeting via invite code/link (append self only)
+          (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            incoming().memberUids.size() <= existing().memberUids.size() + 1 &&
+            incoming().memberUids.size() <= 50)
+        );
+
+      allow delete: if isSignedIn() && isValidId(meetingId) && existing().hostId == request.auth.uid;
+
+      // --- /meetings/{meetingId}/participants/{participantId} ---
+      match /participants/{participantId} {
+        allow get: if isSignedIn() && isValidId(meetingId) && isValidId(participantId) && isMeetingMember(meetingId);
+        allow list: if isSignedIn() && isMeetingMember(meetingId);
+
+        allow create: if isSignedIn() &&
+          isValidId(meetingId) &&
+          isValidId(participantId) &&
+          participantId == request.auth.uid &&
+          incoming().userId == request.auth.uid &&
+          isMeetingMember(meetingId) &&
+          incoming().keys().hasAll(['userId', 'displayName', 'languageCode', 'cameraEnabled', 'micEnabled', 'handRaised', 'speaking', 'score', 'joinedAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'displayName', 'languageCode', 'cameraEnabled', 'micEnabled', 'handRaised', 'speaking', 'score', 'photoUrl', 'joinedAt', 'updatedAt']) &&
+          isValidParticipant(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidId(meetingId) &&
+          isValidId(participantId) &&
+          participantId == request.auth.uid &&
+          isValidParticipant(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().joinedAt == existing().joinedAt &&
+          isMeetingMember(meetingId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'languageCode', 'cameraEnabled', 'micEnabled', 'handRaised', 'speaking', 'score', 'photoUrl', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(meetingId) && isValidId(participantId) && participantId == request.auth.uid;
+      }
+
+      // --- /meetings/{meetingId}/messages/{messageId} ---
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(meetingId) && isValidId(messageId) && isMeetingMember(meetingId);
+        allow list: if isSignedIn() && isMeetingMember(meetingId);
+
+        allow create: if isSignedIn() &&
+          isValidId(meetingId) &&
+          isValidId(messageId) &&
+          incoming().senderId == request.auth.uid &&
+          isMeetingMember(meetingId) &&
+          incoming().keys().hasAll(['senderId', 'senderName', 'originalText', 'sourceLanguage', 'sourceType', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderId', 'senderName', 'originalText', 'sourceLanguage', 'translatedText', 'targetLanguage', 'sourceType', 'createdAt']) &&
+          isValidMeetingMessage(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(meetingId) && isValidId(messageId) &&
+          (existing().senderId == request.auth.uid ||
+           get(/databases/$(database)/documents/meetings/$(meetingId)).data.hostId == request.auth.uid);
+      }
+
+      // --- /meetings/{meetingId}/strokes/{strokeId} ---
+      match /strokes/{strokeId} {
+        allow get: if isSignedIn() && isValidId(meetingId) && isValidId(strokeId) && isMeetingMember(meetingId);
+        allow list: if isSignedIn() && isMeetingMember(meetingId);
+
+        allow create: if isSignedIn() &&
+          isValidId(meetingId) &&
+          isValidId(strokeId) &&
+          incoming().authorId == request.auth.uid &&
+          isMeetingMember(meetingId) &&
+          incoming().keys().hasAll(['authorId', 'colorHex', 'strokeWidth', 'clearVersion', 'eraser', 'pointsFlat', 'createdAt']) &&
+          incoming().keys().hasOnly(['authorId', 'colorHex', 'strokeWidth', 'clearVersion', 'eraser', 'pointsFlat', 'createdAt']) &&
+          isValidWhiteboardStroke(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(meetingId) && isValidId(strokeId) &&
+          (existing().authorId == request.auth.uid ||
+           get(/databases/$(database)/documents/meetings/$(meetingId)).data.hostId == request.auth.uid);
+      }
+
+      // --- /meetings/{meetingId}/boardNotes/{noteId} ---
+      match /boardNotes/{noteId} {
+        allow get: if isSignedIn() && isValidId(meetingId) && isValidId(noteId) && isMeetingMember(meetingId);
+        allow list: if isSignedIn() && isMeetingMember(meetingId);
+
+        allow create: if isSignedIn() &&
+          isValidId(meetingId) &&
+          isValidId(noteId) &&
+          incoming().authorId == request.auth.uid &&
+          isMeetingMember(meetingId) &&
+          incoming().keys().hasAll(['authorId', 'authorName', 'originalText', 'sourceLanguage', 'posX', 'posY', 'colorHex', 'clearVersion', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['authorId', 'authorName', 'originalText', 'sourceLanguage', 'posX', 'posY', 'colorHex', 'clearVersion', 'createdAt', 'updatedAt']) &&
+          isValidBoardNote(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidId(meetingId) &&
+          isValidId(noteId) &&
+          isValidBoardNote(incoming()) &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          isMeetingMember(meetingId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['originalText', 'posX', 'posY', 'colorHex', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(meetingId) && isValidId(noteId) &&
+          (existing().authorId == request.auth.uid ||
+           get(/databases/$(database)/documents/meetings/$(meetingId)).data.hostId == request.auth.uid);
+      }
+
+      // --- /meetings/{meetingId}/games/{gameId} ---
+      match /games/{gameId} {
+        allow get: if isSignedIn() && isValidId(meetingId) && isValidId(gameId) && isMeetingMember(meetingId);
+        allow list: if isSignedIn() && isMeetingMember(meetingId);
+
+        allow create: if isSignedIn() &&
+          isValidId(meetingId) &&
+          isValidId(gameId) &&
+          incoming().hostId == request.auth.uid &&
+          incoming().status == 'ACTIVE' &&
+          isMeetingMember(meetingId) &&
+          incoming().keys().hasAll(['hostId', 'gameType', 'status', 'questionText', 'questionLanguage', 'options', 'correctIndex', 'roundNumber', 'answeredBy', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['hostId', 'gameType', 'status', 'questionText', 'questionLanguage', 'options', 'correctIndex', 'hintText', 'roundNumber', 'answeredBy', 'winnerName', 'createdAt', 'updatedAt']) &&
+          isValidGameSession(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidId(meetingId) &&
+          isValidId(gameId) &&
+          isValidGameSession(incoming()) &&
+          existing().status == 'ACTIVE' &&
+          incoming().hostId == existing().hostId &&
+          incoming().createdAt == existing().createdAt &&
+          isMeetingMember(meetingId) &&
+          (
+            // Action 1: Member submits answer (append own uid to answeredBy, optionally record winnerName/finish)
+            incoming().diff(existing()).affectedKeys().hasOnly(['answeredBy', 'winnerName', 'status', 'updatedAt']) &&
+            incoming().answeredBy.hasAll(existing().answeredBy) &&
+            request.auth.uid in incoming().answeredBy &&
+            incoming().answeredBy.size() <= existing().answeredBy.size() + 1
+          );
+
+        allow delete: if isSignedIn() && isValidId(meetingId) && isValidId(gameId) && existing().hostId == request.auth.uid;
+      }
+    }
+  }
+}
